@@ -1,0 +1,128 @@
+' UML_Solver
+
+@startuml
+skinparam classAttributeIconSize 0
+
+class SVModel {
+  - rnd: Gecode::Rnd
+  - evaluationContext: map<string, VariableValue> 
+  --
+  + intVars: map<string, IntVar>
+  + intArrayVars: map<string, IntVarArray>
+  + floatVars: map<string, FloatVar>
+  + floatArrayVars: map<string, FloatVarArray>
+  + boolVars: map<string, BoolVar>
+  + boolArrayVars: map<string, BoolVarArray>
+  --
+  + internalIntVars: map<string, IntVar>
+  + internalFloatVars: map<string, FloatVar>
+  + internalBoolVars: map<string, BoolVar>
+  --
+  + varInfo: map<string, Variable>
+  + enumTypes: map<string, EnumType>
+  + dynamicArrayMaxSizes: map<string, int>
+  --
+  + SVModel(properties, constraints, enums, seed)
+  + copy(): Space*
+  + extractSolution(): RandomizationResult
+  --
+  - createVariableForProperty(prop): void
+  - applyBinaryConstraint(c): void
+  - applyInsideConstraint(c): void
+  - applyForeachConstraint(c): void
+  - setupRandomBranching(): void
+  - evaluateExpressionValue(expr): EvaluatedValue
+}
+
+class "Gecode::Space" as GeSpace {
+  + {abstract} copy(): Space*
+}
+
+class SVSolver {
+  - solverStates: map<string, SolverState>
+  --
+  + initializeSolver(className, properties, ...): bool
+  + getNextSolution(className): RandomizationResult
+  + resetSolver(className): void
+  + isInitialized(className): bool
+}
+
+class SolverState {
+  + search: unique_ptr<RBS<SVModel, DFS>>
+  + properties: vector<Variable>
+  + constraints: vector<unique_ptr<Constraint>>
+  + seed: uint32_t
+  + isInitialized: bool
+}
+
+class DistBrancher {
+  - vars: ViewArray<Int::IntView>
+  - distributions: vector<DistributionData>
+  - varNames: vector<string>
+  - sharedRnd: Gecode::Rnd&
+  --
+  + status(home): bool
+  + choice(home): Choice*
+  + commit(home, choice, alt): ExecStatus
+  --
+  - sampleFromDistribution(dist, rnd): int
+}
+
+class "Gecode::Brancher" as GeBrancher {
+  + {abstract} status(home): bool
+  + {abstract} choice(home): Choice*
+  + {abstract} commit(home, c, a): ExecStatus
+}
+
+struct DistributionData {
+  + values: vector<int>
+  + weights: vector<double>
+  + ranges: vector<pair<int,int>>
+  + rangeWeights: vector<double>
+  + hasRanges: bool
+}
+
+struct EvaluatedValue {
+  + type: VariableType
+  + isConstant: bool
+  + constantValue: VariableValue
+  + variableName: string
+  + isValid: bool
+}
+
+struct RandomizationResult {
+  + success: bool
+  + error: string
+  + values: map<string, VariableValue>
+  + array_sizes: map<string, VariableValue*>
+  --
+  + print(): void
+}
+
+GeSpace <|-- SVModel
+GeBrancher <|-- DistBrancher
+
+SVModel +-- DistBrancher : nested class
+SVModel +-- EvaluatedValue : nested struct
+SVModel ..> RandomizationResult : creates
+
+SVSolver "1" *-- "0..*" SolverState : manages
+SolverState o-- SVModel : owns search over
+
+DistBrancher o-- DistributionData : uses
+
+note right of SVModel
+  Inherits from Gecode::Space
+  Represents a CSP instance
+end note
+
+note right of SVSolver
+  Manages solver lifecycle
+  Caches initialized models
+end note
+
+note bottom of DistBrancher
+  Custom brancher for
+  weighted distributions
+end note
+@enduml

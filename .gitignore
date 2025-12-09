@@ -1,0 +1,6 @@
+main
+.vscode
+.cache
+dpi_types.h
+work
+*.json

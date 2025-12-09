@@ -1,0 +1,194 @@
+' UML_Constraints
+
+@startuml
+skinparam classAttributeIconSize 0
+
+enum VariableType {
+  INTEGER
+  BOOLEAN
+  FLOAT
+}
+
+class Variable {
+  + name: string
+  + className: string
+  + typeName: string
+  + addr: uint64_t
+  + variableType: VariableType
+  + initializer: unique_ptr<ExpressionValue>
+  --
+  + intRange: struct
+    .. minValue: int
+    .. maxValue: int
+  + floatRange: struct
+    .. minValue: double
+    .. maxValue: double
+  --
+  + randMode: string
+  + lifetime: string
+  + visibility: string
+  --
+  + setIntRange(min, max): Variable&
+  + setFloatRange(min, max): Variable&
+  + setBooleanType(): Variable&
+}
+
+class ClassType {
+  + name: string
+  + kind: string
+  + properties: map<string, Variable>
+  + constraintBlocks: vector<ConstraintBlock>
+  + addr: uint64_t
+  + isAbstract: bool
+  + isInterface: bool
+  + isFinal: bool
+}
+
+class ConstraintBlock {
+  + name: string
+  + kind: string
+  + addr: uint64_t
+  + constraints: vector<unique_ptr<Constraint>>
+}
+
+abstract class Constraint {
+  + isSoft: bool
+  --
+  + {abstract} clone(): unique_ptr<Constraint>
+  + {abstract} toString(): string
+  + {abstract} getType(): string
+  + {abstract} apply(model: SVModel&): void
+  + {abstract} reify(model: SVModel&): BoolVar
+}
+
+class BinaryConstraint {
+  - op: string
+  - leftOperand: unique_ptr<ExpressionValue>
+  - rightOperand: unique_ptr<ExpressionValue>
+  - leftConstraint: unique_ptr<Constraint>
+  - rightConstraint: unique_ptr<Constraint>
+  --
+  + getOperator(): string
+  + setLeftOperand(expr): void
+  + setRightOperand(expr): void
+}
+
+class InsideConstraint {
+  - variable: unique_ptr<ExpressionValue>
+  - rangeValues: vector<unique_ptr<ExpressionValue>>
+  --
+  + setVariable(var): void
+  + addRangeValue(range): void
+}
+
+class ForeachConstraint {
+  - arrayRef: unique_ptr<ExpressionValue>
+  - loopVars: vector<string>
+  - loopDimensions: vector<pair<string,string>>
+  - bodyConstraints: vector<unique_ptr<Constraint>>
+  --
+  + addLoopVar(var): void
+  + addBodyConstraint(c): void
+}
+
+class DistConstraint {
+  - variable: unique_ptr<ExpressionValue>
+  - items: vector<DistItem>
+  --
+  + addItem(value, weight, isPerRange): void
+}
+
+class UniquenessConstraint {
+  - items: vector<unique_ptr<ExpressionValue>>
+  --
+  + addItem(item): void
+}
+
+abstract class ExpressionValue {
+  + {abstract} clone(): unique_ptr<ExpressionValue>
+  + {abstract} toString(): string
+  + {abstract} getType(): string
+  + canEvaluate(): bool
+  + evaluate(context): VariableValue
+}
+
+class IntegerValue {
+  - value: int
+}
+
+class FloatValue {
+  - value: double
+}
+
+class BooleanValue {
+  - value: bool
+}
+
+class VariableReference {
+  - name: string
+  - addr: uint64_t
+}
+
+class BinaryOperation {
+  - opr: string
+  - left: unique_ptr<ExpressionValue>
+  - right: unique_ptr<ExpressionValue>
+}
+
+class ArrayElementReference {
+  - array: unique_ptr<ExpressionValue>
+  - index: unique_ptr<ExpressionValue>
+}
+
+class ValueRange {
+  - left: unique_ptr<ExpressionValue>
+  - right: unique_ptr<ExpressionValue>
+}
+
+class FunctionCall {
+  - functionName: string
+  - arguments: vector<unique_ptr<ExpressionValue>>
+  - iteratorVariableName: optional<string>
+  - iteratorExpression: unique_ptr<ExpressionValue>
+}
+
+ClassType "1" *-- "0..*" Variable : contains
+ClassType "1" *-- "0..*" ConstraintBlock : contains
+ConstraintBlock "1" *-- "0..*" Constraint : contains
+
+Constraint <|-- BinaryConstraint
+Constraint <|-- InsideConstraint
+Constraint <|-- ForeachConstraint
+Constraint <|-- DistConstraint
+Constraint <|-- UniquenessConstraint
+
+ExpressionValue <|-- IntegerValue
+ExpressionValue <|-- FloatValue
+ExpressionValue <|-- BooleanValue
+ExpressionValue <|-- VariableReference
+ExpressionValue <|-- BinaryOperation
+ExpressionValue <|-- ArrayElementReference
+ExpressionValue <|-- ValueRange
+ExpressionValue <|-- FunctionCall
+
+BinaryConstraint o-- ExpressionValue : left/right
+InsideConstraint o-- ExpressionValue : variable, ranges
+ForeachConstraint o-- ExpressionValue : arrayRef
+DistConstraint o-- ExpressionValue : variable
+Variable o-- ExpressionValue : initializer
+
+BinaryOperation o-- ExpressionValue : left/right
+ArrayElementReference o-- ExpressionValue : array, index
+ValueRange o-- ExpressionValue : left/right
+FunctionCall o-- ExpressionValue : arguments
+
+note right of Constraint
+  Polymorphic hierarchy
+  using Composite pattern
+end note
+
+note right of ExpressionValue
+  Supports recursive
+  evaluation with context
+end note
+@enduml

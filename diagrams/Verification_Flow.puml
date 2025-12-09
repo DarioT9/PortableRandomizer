@@ -1,0 +1,23 @@
+' Verification_Flow
+
+@startuml
+left to right direction
+skinparam defaultTextAlignment center
+
+rectangle "SYSTEMVERILOG\nFile" as SV
+rectangle "AST GENERATION\n(Slang)" as AST
+rectangle "JSON PARSER\n(nlohmann/json)" as JSON
+rectangle "Intermediate\nRepresentation" as REP
+rectangle "SystemVerilog\nSIMULATOR" as SIM1
+rectangle "CONSTRAINT\nSOLVER\n(Gecode)" as GECODE
+rectangle "SystemVerilog\nSIMULATOR" as SIM2
+
+SV --> AST
+AST --> JSON
+SV --> SIM1
+SIM1 -down-> JSON : DPI and VPI
+JSON --> REP
+REP --> GECODE
+GECODE -down-> SIM2 : DPI and VPI
+
+@enduml

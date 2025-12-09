@@ -1,0 +1,125 @@
+' Complete_Sequence
+
+@startuml
+participant "Testbench\n(SystemVerilog)" as TB
+participant "DPI Layer\n(dpi.cpp)" as DPI
+participant "Parser\n(json_parser)" as PARSER
+participant "SVSolver" as SOLVER
+participant "SVModel\n(Gecode Space)" as MODEL
+participant "Gecode\nSearch" as SEARCH
+participant "VPI\nInterface" as VPI
+
+== Randomization Call (includes lazy initialization) ==
+
+TB -> TB: create object instance\nTransaction tr = new()
+TB -> DPI: getRandom(\n  "testbench.tr", seed)
+activate DPI
+
+== Lazy Initialization (if needed) ==
+
+DPI -> DPI: check if initialized
+alt not initialized
+  DPI -> PARSER: parseJsonFile(json_path)
+  activate PARSER
+  
+  PARSER -> PARSER: load JSON
+  PARSER -> PARSER: traverse AST
+  PARSER -> PARSER: build ClassType objects
+  PARSER -> PARSER: build Constraint objects
+  
+  PARSER --> DPI: ParsedData\n(classTypes, enums, globals)
+  deactivate PARSER
+  
+  DPI -> DPI: store parsedData\nset initialized = true
+end
+
+== Get Type Information ==
+
+DPI -> VPI: vpi_handle_by_name(\n  "testbench.tr")
+activate VPI
+VPI --> DPI: handle
+deactivate VPI
+
+DPI -> VPI: vpi_get_str(vpiName, typeHandle)
+activate VPI
+VPI --> DPI: "Transaction"
+deactivate VPI
+
+DPI -> DPI: lookup ClassType\nfor "Transaction"
+
+== Solver Initialization (if needed) ==
+
+alt solver not initialized for "Transaction"
+  DPI -> SOLVER: initializeSolver(\n  className, properties,\n  constraints, seed)
+  activate SOLVER
+  
+  SOLVER -> MODEL: new SVModel(\n  properties, constraints, seed)
+  activate MODEL
+  
+  MODEL -> MODEL: createVariableForProperty()\nfor each rand property
+  MODEL -> MODEL: apply constraints\nconstraint->apply(*this)
+  MODEL -> MODEL: setupRandomBranching()
+  
+  MODEL --> SOLVER: model instance
+  deactivate MODEL
+  
+  SOLVER -> SEARCH: new RBS<SVModel, DFS>(model)
+  activate SEARCH
+  SEARCH --> SOLVER: search engine
+  deactivate SEARCH
+  
+  SOLVER -> SOLVER: store in solverStates[className]
+  SOLVER --> DPI: initialization success
+  deactivate SOLVER
+end
+
+== Generate Solution ==
+
+DPI -> SOLVER: getNextSolution(className)
+activate SOLVER
+
+SOLVER -> SEARCH: search->next()
+activate SEARCH
+
+SEARCH -> SEARCH: depth-first search\nwith random branching
+SEARCH -> SEARCH: constraint propagation
+SEARCH -> SEARCH: find solution
+
+SEARCH --> SOLVER: SVModel* solution
+deactivate SEARCH
+
+SOLVER -> MODEL: extractSolution()
+activate MODEL
+
+MODEL -> MODEL: iterate over intVars,\nfloatVars, boolVars, arrays
+MODEL -> MODEL: retrieve assigned values
+
+MODEL --> SOLVER: RandomizationResult\n{success, values map}
+deactivate MODEL
+
+SOLVER --> DPI: RandomizationResult
+deactivate SOLVER
+
+== Apply Values to Simulator ==
+
+DPI -> DPI: applyRandomizedValues(\n  signal_type, signal_path, result)
+
+loop for each variable in result.values
+  DPI -> VPI: vpi_handle_by_name(\n  "testbench.tr.varName")
+  activate VPI
+  VPI --> DPI: handle
+  deactivate VPI
+  
+  DPI -> VPI: vpi_put_value(\n  handle, value)
+  activate VPI
+  VPI -> VPI: write to simulator memory
+  VPI --> DPI: success
+  deactivate VPI
+end
+
+DPI --> TB: randomization success (1)
+deactivate DPI
+
+TB -> TB: continue simulation\nwith randomized values
+
+@enduml

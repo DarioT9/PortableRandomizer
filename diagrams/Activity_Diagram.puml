@@ -1,0 +1,101 @@
+' Activity_Diagram (Original, then edited the SVG to improve readability)
+@startuml
+start
+
+:Receive properties and constraints;
+
+partition "Variable Creation" {
+  :Iterate over properties;
+  
+  repeat
+    :Check if randomizable\n(rand/randc);
+    
+    if (Is array?) then (yes)
+      :Determine array size;
+      
+      if (Dynamic array?) then (yes)
+        :Analyze constraints\nfor size bounds;
+        :Create size variable;
+        :Create validity mask;
+      else (no)
+        :Use fixed size;
+      endif
+      
+      :Create Gecode array variable;
+    else (no)
+      :Create Gecode scalar variable;
+    endif
+    
+  repeat while (More properties?) is (yes)
+  -> no;
+}
+
+partition "Constraint Application" {
+  :Iterate over constraints;
+  
+  repeat
+    :Identify constraint type;
+    
+    switch (Constraint Type?)
+      case (Binary)
+        :Evaluate operands;
+        :Post Gecode relation;
+      case (Inside)
+        :Build value set;
+        :Post domain constraint;
+      case (Foreach)
+        :Unroll loop;
+        :Apply body constraints\nfor each iteration;
+      case (Dist)
+        :Store distribution data;
+        note right: Applied during branching
+      case (Uniqueness)
+        :Post distinct constraint;
+    endswitch
+    
+  repeat while (More constraints?) is (yes)
+  -> no;
+}
+
+partition "Branching Setup" {
+  :Collect randomizable variables;
+  
+  if (Distribution constraints exist?) then (yes)
+    :Setup custom DistBrancher;
+  endif
+  
+  :Setup random branching\nfor remaining variables;
+  :Configure seeded RNG;
+}
+
+partition "Search Execution" {
+  :Initialize search engine\n(RBS with DFS);
+  
+  :Invoke search->next();
+  
+  repeat
+    :Select unassigned variable;
+    :Choose value\n(random or weighted);
+    :Post assignment;
+    :Propagate constraints;
+    
+    if (Conflict detected?) then (yes)
+      :Backtrack;
+      :Try alternative value;
+    else (no)
+      :Continue search;
+    endif
+    
+  repeat while (All variables assigned?) is (no)
+  -> yes;
+  
+  if (Solution found?) then (yes)
+    :Extract solution;
+    stop
+  else (no)
+    :Report UNSAT;
+    stop
+  endif
+}
+
+@enduml
